@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="theme-color" content="#0f0f0f">
+<link rel="manifest" href="manifest.json">
+<title>Time Tracker</title>
+<style>
+:root {
+  --bg: #0f0f0f;
+  --bg2: #1a1a1a;
+  --bg3: #252525;
+  --border: rgba(255,255,255,0.08);
+  --text: #f0f0f0;
+  --text2: #888;
+  --text3: #555;
+  --radius: 14px;
+  --green: #2d6a1f;
+  --green-light: #4caf50;
+  --green-text: #a8d5a2;
+  --amber: #7a5200;
+  --amber-light: #f0a500;
+  --amber-text: #f5d080;
+  --red: #7a1f1f;
+  --red-light: #e53935;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 15px; }
+body { display: flex; flex-direction: column; max-width: 480px; margin: 0 auto; }
+
+.nav { display: flex; background: var(--bg2); border-bottom: 0.5px solid var(--border); }
+.nav-btn { flex: 1; padding: 13px 4px; text-align: center; font-size: 12px; color: var(--text2); cursor: pointer; border: none; background: none; position: relative; }
+.nav-btn.active { color: var(--green-light); }
+.nav-btn.active::after { content: ''; position: absolute; bottom: 0; left: 20%; right: 20%; height: 2px; background: var(--green-light); border-radius: 2px; }
+.nav-icon { font-size: 20px; display: block; margin-bottom: 2px; }
+
+.screen { display: none; flex: 1; overflow-y: auto; padding: 16px; padding-bottom: 24px; }
+.screen.active { display: block; }
+
+.mode-switch { display: flex; background: var(--bg3); border-radius: 10px; padding: 3px; margin-bottom: 16px; }
+.mode-btn { flex: 1; padding: 9px; text-align: center; font-size: 14px; font-weight: 500; color: var(--text2); border-radius: 8px; cursor: pointer; transition: all 0.15s; }
+.mode-btn.active { background: var(--bg2); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+
+.timer-bar { background: var(--bg2); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; min-height: 64px; }
+.timer-task { font-size: 14px; font-weight: 500; color: var(--text); flex: 1; margin-right: 12px; }
+.timer-task-sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+.timer-clock { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--green-light); min-width: 90px; text-align: right; }
+.timer-clock.idle { color: var(--text3); }
+.timer-clock.paused { color: var(--amber-light); }
+
+.section-title { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px; margin-top: 4px; }
+
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+.tiles.cols3 { grid-template-columns: 1fr 1fr 1fr; }
+.tile { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 12px; cursor: pointer; transition: all 0.12s; position: relative; overflow: hidden; text-align: center; user-select: none; -webkit-user-select: none; min-height: 80px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.tile:active { transform: scale(0.96); }
+.tile.running { border-color: var(--green-light); background: rgba(76,175,80,0.12); }
+.tile.running .tile-icon { color: var(--green-light); }
+.tile.running .tile-name { color: var(--green-light); }
+.tile-icon { font-size: 26px; line-height: 1; }
+.tile-name { font-size: 13px; font-weight: 500; color: var(--text); line-height: 1.3; }
+.tile-dur { font-size: 11px; color: var(--text2); margin-top: 2px; }
+.tile-running-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green-light); position: absolute; top: 9px; right: 9px; animation: pulse 1.4s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+.pause-row { display: flex; gap: 10px; margin-bottom: 20px; }
+.pause-tile { flex: 1; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; cursor: pointer; text-align: center; transition: all 0.12s; }
+.pause-tile:active { transform: scale(0.96); }
+.pause-tile.running { border-color: var(--amber-light); background: rgba(240,165,0,0.10); }
+.pause-tile .tile-icon { font-size: 20px; }
+.pause-tile .tile-name { font-size: 13px; color: var(--text2); margin-top: 4px; }
+.pause-tile.running .tile-name { color: var(--amber-light); }
+
+.log-item { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 0.5px solid var(--border); }
+.log-item:last-child { border-bottom: none; }
+.log-left { flex: 1; }
+.log-task { font-size: 14px; font-weight: 500; color: var(--text); }
+.log-meta { font-size: 12px; color: var(--text2); margin-top: 2px; }
+.log-dur { font-size: 15px; font-weight: 500; color: var(--text2); min-width: 52px; text-align: right; }
+
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+.metric { background: var(--bg2); border-radius: var(--radius); padding: 14px; }
+.metric-val { font-size: 24px; font-weight: 600; color: var(--text); }
+.metric-lbl { font-size: 11px; color: var(--text2); margin-top: 4px; }
+.metric.accent .metric-val { color: var(--green-light); }
+.metric.warn .metric-val { color: var(--amber-light); }
+
+.bar-row { margin-bottom: 14px; }
+.bar-header { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+.bar-name { color: var(--text); }
+.bar-info { color: var(--text2); }
+.bar-track { height: 6px; background: var(--bg3); border-radius: 3px; }
+.bar-fill { height: 6px; border-radius: 3px; transition: width 0.4s; }
+
+.btn { display: block; width: 100%; padding: 13px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg2); color: var(--text); font-size: 14px; font-weight: 500; text-align: center; cursor: pointer; margin-bottom: 10px; }
+.btn:active { opacity: 0.7; }
+.btn.green { background: var(--green); border-color: var(--green-light); color: var(--green-text); }
+.btn.red { background: var(--red); border-color: var(--red-light); color: #ffaaaa; }
+
+.empty { text-align: center; color: var(--text3); padding: 40px 0; font-size: 14px; }
+
+.date-filter { display: flex; gap: 8px; margin-bottom: 16px; overflow-x: auto; padding-bottom: 4px; }
+.date-filter::-webkit-scrollbar { display: none; }
+.df-btn { flex-shrink: 0; padding: 7px 14px; border-radius: 20px; border: 1px solid var(--border); background: var(--bg2); color: var(--text2); font-size: 13px; cursor: pointer; white-space: nowrap; }
+.df-btn.active { background: var(--bg3); color: var(--text); border-color: var(--green-light); }
+
+.card { background: var(--bg2); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <button class="nav-btn active" onclick="goTo('tracker', this)">
+    <span class="nav-icon">⏱</span>Chrono
+  </button>
+  <button class="nav-btn" onclick="goTo('log', this)">
+    <span class="nav-icon">📋</span>Journal
+  </button>
+  <button class="nav-btn" onclick="goTo('dash', this)">
+    <span class="nav-icon">📊</span>Dashboard
+  </button>
+</nav>
+
+<!-- TRACKER -->
+<div class="screen active" id="screen-tracker">
+  <div class="mode-switch">
+    <div class="mode-btn active" id="mode-bureau" onclick="setMode('bureau')">🏢 Bureau</div>
+    <div class="mode-btn" id="mode-deplacement" onclick="setMode('deplacement')">🚗 Déplacement</div>
+  </div>
+
+  <div class="timer-bar">
+    <div style="flex:1">
+      <div class="timer-task" id="timer-task">Aucune tâche active</div>
+      <div class="timer-task-sub" id="timer-cat"></div>
+    </div>
+    <div class="timer-clock idle" id="timer-clock">--:--</div>
+  </div>
+
+  <div id="view-bureau">
+    <div class="section-title">📞 Prospection</div>
+    <div class="tiles">
+      <div class="tile" id="tile-pct" onclick="tapTile('pct','PCT phone','Prospection','📞')">
+        <span class="tile-icon">📞</span>
+        <span class="tile-name">PCT phone</span>
+        <span class="tile-dur" id="tdur-pct"></span>
+      </div>
+      <div class="tile" id="tile-applis" onclick="tapTile('applis','Suivi applis','Prospection','📱')">
+        <span class="tile-icon">📱</span>
+        <span class="tile-name">Suivi applis</span>
+        <span class="tile-dur" id="tdur-applis"></span>
+      </div>
+      <div class="tile" id="tile-contacts" onclick="tapTile('contacts','Contacts / ADV','Prospection','🔍')">
+        <span class="tile-icon">🔍</span>
+        <span class="tile-name">Contacts / ADV</span>
+        <span class="tile-dur" id="tdur-contacts"></span>
+      </div>
+    </div>
+
+    <div class="section-title">🎥 Test & Rapport</div>
+    <div class="tiles">
+      <div class="tile" id="tile-test" onclick="tapTile('test','Test / config caméra','Test Rapport','🎥')">
+        <span class="tile-icon">🎥</span>
+        <span class="tile-name">Test / config</span>
+        <span class="tile-dur" id="tdur-test"></span>
+      </div>
+      <div class="tile" id="tile-rapport" onclick="tapTile('rapport','Rapport de test','Test Rapport','📝')">
+        <span class="tile-icon">📝</span>
+        <span class="tile-name">Rapport test</span>
+        <span class="tile-dur" id="tdur-rapport"></span>
+      </div>
+    </div>
+
+    <div class="section-title">⚙️ Process</div>
+    <div class="tiles">
+      <div class="tile" id="tile-spr" onclick="tapTile('spr','SPR / Quote / Process','Process','💶')">
+        <span class="tile-icon">💶</span>
+        <span class="tile-name">SPR / Quote</span>
+        <span class="tile-dur" id="tdur-spr"></span>
+      </div>
+      <div class="tile" id="tile-emails" onclick="tapTile('emails','Emails / suivi clients','Process','✉️')">
+        <span class="tile-icon">✉️</span>
+        <span class="tile-name">Emails / suivi</span>
+        <span class="tile-dur" id="tdur-emails"></span>
+      </div>
+      <div class="tile" id="tile-reunion" onclick="tapTile('reunion','Réunion interne','Process','👥')">
+        <span class="tile-icon">👥</span>
+        <span class="tile-name">Réunion</span>
+        <span class="tile-dur" id="tdur-reunion"></span>
+      </div>
+    </div>
+
+    <div class="section-title">☕ Pause</div>
+    <div class="pause-row">
+      <div class="pause-tile" id="tile-pause" onclick="tapTile('pause','Pause','Pause','☕')">
+        <div class="tile-icon">☕</div>
+        <div class="tile-name">Pause</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-deplacement" style="display:none">
+    <div class="section-title">📍 Actions terrain</div>
+    <div class="tiles cols3">
+      <div class="tile" id="tile-rdv" onclick="tapTile('rdv','RDV client','RDV client','🤝')">
+        <span class="tile-icon">🤝</span>
+        <span class="tile-name">RDV client</span>
+        <span class="tile-dur" id="tdur-rdv"></span>
+      </div>
+      <div class="tile" id="tile-crm" onclick="tapTile('crm','Rapport visite / CRM','RDV client','🖊️')">
+        <span class="tile-icon">🖊️</span>
+        <span class="tile-name">CRM / rapport</span>
+        <span class="tile-dur" id="tdur-crm"></span>
+      </div>
+      <div class="tile" id="tile-trajet" onclick="tapTile('trajet','Trajet voiture','Trajet','🚗')">
+        <span class="tile-icon">🚗</span>
+        <span class="tile-name">Trajet</span>
+        <span class="tile-dur" id="tdur-trajet"></span>
+      </div>
+    </div>
+
+    <div class="section-title">☕ Pause</div>
+    <div class="pause-row">
+      <div class="pause-tile" id="tile-pause2" onclick="tapTile('pause','Pause','Pause','☕')">
+        <div class="tile-icon">☕</div>
+        <div class="tile-name">Pause</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- JOURNAL -->
+<div class="screen" id="screen-log">
+  <div class="date-filter" id="date-filter"></div>
+  <div id="log-list"><div class="empty">Aucune entrée</div></div>
+  <div style="margin-top:16px">
+    <button class="btn green" onclick="exportCSV()">⬇️ Exporter CSV</button>
+    <button class="btn red" onclick="clearAll()">🗑 Effacer tout</button>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div class="screen" id="screen-dash">
+  <div class="date-filter" id="date-filter-dash"></div>
+  <div class="metrics" id="dash-metrics"></div>
+  <div class="card">
+    <div class="section-title" style="margin-bottom:14px">Par catégorie</div>
+    <div id="dash-bars"></div>
+  </div>
+  <div class="card">
+    <div class="section-title" style="margin-bottom:14px">Par tâche</div>
+    <div id="dash-tasks"></div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'tt_keyence_v2';
+const CAT_COLORS = {
+  'Prospection':'#378ADD','Test Rapport':'#BA7517',
+  'Process':'#7F77DD','RDV client':'#1D9E75',
+  'Trajet':'#888780','Pause':'#555'
+};
+
+let state = { mode:'bureau', active:null, startTime:null, ticker:null, log:[] };
+let logFilter = 'today';
+let dashFilter = 'week';
+
+function load() {
+  try { const r = localStorage.getItem(STORAGE_KEY); if(r) state.log = JSON.parse(r); } catch(e){}
+}
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.log)); } catch(e){}
+}
+
+function goTo(screen, btn) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('screen-'+screen).classList.add('active');
+  btn.classList.add('active');
+  if(screen==='log') renderLog();
+  if(screen==='dash') renderDash();
+}
+
+function setMode(m) {
+  state.mode = m;
+  document.getElementById('mode-bureau').classList.toggle('active', m==='bureau');
+  document.getElementById('mode-deplacement').classList.toggle('active', m==='deplacement');
+  document.getElementById('view-bureau').style.display = m==='bureau' ? '' : 'none';
+  document.getElementById('view-deplacement').style.display = m==='deplacement' ? '' : 'none';
+}
+
+function tapTile(id, name, cat, icon) {
+  if(state.active === id) { stopCurrent(); return; }
+  if(state.active) stopCurrent();
+  startTile(id, name, cat);
+}
+
+function startTile(id, name, cat) {
+  state.active = id;
+  state.startTime = Date.now();
+  clearInterval(state.ticker);
+  state.ticker = setInterval(updateClock, 1000);
+  document.querySelectorAll('.tile,.pause-tile').forEach(t => {
+    t.classList.remove('running');
+    const d = t.querySelector('.tile-running-dot'); if(d) d.remove();
+  });
+  const el = document.getElementById('tile-'+id);
+  if(el) {
+    el.classList.add('running');
+    const dot = document.createElement('div');
+    dot.className = 'tile-running-dot';
+    el.appendChild(dot);
+  }
+  document.getElementById('timer-task').textContent = name;
+  document.getElementById('timer-cat').textContent = cat;
+  const clk = document.getElementById('timer-clock');
+  clk.className = 'timer-clock';
+  clk.textContent = '00:00';
+}
+
+function stopCurrent() {
+  if(!state.active || !state.startTime) return;
+  clearInterval(state.ticker);
+  const duration = Math.round((Date.now()-state.startTime)/1000);
+  if(duration >= 5) {
+    state.log.push({
+      id: state.active,
+      task: document.getElementById('timer-task').textContent,
+      cat: document.getElementById('timer-cat').textContent,
+      duration,
+      date: todayStr(),
+      ts: Date.now()
+    });
+    save();
+    refreshTileDur(state.active);
+  }
+  document.querySelectorAll('.tile,.pause-tile').forEach(t => {
+    t.classList.remove('running');
+    const d = t.querySelector('.tile-running-dot'); if(d) d.remove();
+  });
+  state.active = null; state.startTime = null;
+  document.getElementById('timer-task').textContent = 'Aucune tâche active';
+  document.getElementById('timer-cat').textContent = '';
+  document.getElementById('timer-clock').className = 'timer-clock idle';
+  document.getElementById('timer-clock').textContent = '--:--';
+}
+
+function updateClock() {
+  if(!state.startTime) return;
+  const s = Math.floor((Date.now()-state.startTime)/1000);
+  document.getElementById('timer-clock').textContent = fmtShort(s);
+}
+
+function refreshTileDur(id) {
+  const el = document.getElementById('tdur-'+id); if(!el) return;
+  const today = todayStr();
+  const total = state.log.filter(e=>e.id===id&&e.date===today).reduce((a,e)=>a+e.duration,0);
+  el.textContent = total>0 ? fmtDur(total)+' auj.' : '';
+}
+
+function todayStr() { return new Date().toISOString().slice(0,10); }
+
+function fmtShort(s) {
+  const m=Math.floor(s/60),sec=s%60;
+  return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');
+}
+function fmtDur(s) {
+  if(s<60) return s+'s';
+  const h=Math.floor(s/3600),m=Math.floor((s%3600)/60);
+  return h>0 ? h+'h'+String(m).padStart(2,'0') : m+'min';
+}
+function fmtH(s) {
+  const h=Math.floor(s/3600),m=Math.floor((s%3600)/60);
+  return h>0 ? h+'h'+String(m).padStart(2,'0') : m+'min';
+}
+
+function getFilteredLog(f) {
+  const today = todayStr();
+  if(f==='today') return state.log.filter(e=>e.date===today);
+  if(f==='week') {
+    const d=new Date(); d.setDate(d.getDate()-6);
+    const from=d.toISOString().slice(0,10);
+    return state.log.filter(e=>e.date>=from);
+  }
+  if(f==='month') return state.log.filter(e=>e.date.startsWith(today.slice(0,7)));
+  return state.log;
+}
+
+function buildFilters(id, active, onClickFn) {
+  const c = document.getElementById(id);
+  const filters = [{k:'today',l:"Aujourd'hui"},{k:'week',l:'7 jours'},{k:'month',l:'Ce mois'},{k:'all',l:'Tout'}];
+  c.innerHTML = filters.map(f =>
+    `<div class="df-btn ${active===f.k?'active':''}" onclick="${onClickFn}('${f.k}')">${f.l}</div>`
+  ).join('');
+}
+
+function setLogFilter(f) { logFilter=f; renderLog(); }
+function setDashFilter(f) { dashFilter=f; renderDash(); }
+
+function renderLog() {
+  buildFilters('date-filter', logFilter, 'setLogFilter');
+  const log = getFilteredLog(logFilter).slice().reverse();
+  const el = document.getElementById('log-list');
+  if(!log.length) { el.innerHTML='<div class="empty">Aucune entrée</div>'; return; }
+  let lastDate='';
+  el.innerHTML = log.map(e => {
+    let h='';
+    if(e.date!==lastDate) {
+      lastDate=e.date;
+      const d=new Date(e.date);
+      const lbl=e.date===todayStr()?"Aujourd'hui":d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
+      h=`<div class="section-title" style="margin-top:14px;margin-bottom:8px">${lbl}</div>`;
+    }
+    const t=new Date(e.ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+    return `${h}<div class="log-item">
+      <div class="log-left">
+        <div class="log-task">${e.task}</div>
+        <div class="log-meta">${e.cat} · ${t}</div>
+      </div>
+      <div class="log-dur">${fmtDur(e.duration)}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderDash() {
+  buildFilters('date-filter-dash', dashFilter, 'setDashFilter');
+  const log = getFilteredLog(dashFilter);
+  const total = log.reduce((a,e)=>a+e.duration,0);
+  const rdv = log.filter(e=>e.cat==='RDV client').reduce((a,e)=>a+e.duration,0);
+  const admin = log.filter(e=>e.cat==='Process').reduce((a,e)=>a+e.duration,0);
+  const trajet = log.filter(e=>e.cat==='Trajet').reduce((a,e)=>a+e.duration,0);
+
+  document.getElementById('dash-metrics').innerHTML = `
+    <div class="metric accent"><div class="metric-val">${total>0?fmtH(total):'—'}</div><div class="metric-lbl">Temps total tracé</div></div>
+    <div class="metric"><div class="metric-val">${log.length}</div><div class="metric-lbl">Tâches enregistrées</div></div>
+    <div class="metric accent"><div class="metric-val">${total>0?Math.round(rdv/total*100)+'%':'—'}</div><div class="metric-lbl">Temps RDV clients</div></div>
+    <div class="metric warn"><div class="metric-val">${total>0?Math.round(trajet/total*100)+'%':'—'}</div><div class="metric-lbl">Temps trajets</div></div>
+  `;
+
+  const cats={};
+  log.forEach(e=>{cats[e.cat]=(cats[e.cat]||0)+e.duration;});
+  const sc=Object.entries(cats).sort((a,b)=>b[1]-a[1]);
+  document.getElementById('dash-bars').innerHTML = sc.length ? sc.map(([cat,sec])=>{
+    const pct=total>0?Math.round(sec/total*100):0;
+    return `<div class="bar-row">
+      <div class="bar-header"><span class="bar-name">${cat}</span><span class="bar-info">${fmtH(sec)} · ${pct}%</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${CAT_COLORS[cat]||'#888'}"></div></div>
+    </div>`;
+  }).join('') : '<div class="empty">Pas de données</div>';
+
+  const tasks={};
+  log.forEach(e=>{tasks[e.task]=(tasks[e.task]||0)+e.duration;});
+  const st=Object.entries(tasks).sort((a,b)=>b[1]-a[1]);
+  document.getElementById('dash-tasks').innerHTML = st.length ? st.map(([task,sec])=>{
+    const pct=total>0?Math.round(sec/total*100):0;
+    return `<div class="bar-row">
+      <div class="bar-header"><span class="bar-name">${task}</span><span class="bar-info">${fmtH(sec)} · ${pct}%</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:#4caf50"></div></div>
+    </div>`;
+  }).join('') : '<div class="empty">Pas de données</div>';
+}
+
+function exportCSV() {
+  const log = getFilteredLog(dashFilter);
+  if(!log.length) { alert('Aucune donnée'); return; }
+  const rows=[['Date','Heure','Tâche','Catégorie','Durée (sec)','Durée (min)']];
+  log.forEach(e=>{
+    const t=new Date(e.ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+    rows.push([e.date,t,e.task,e.cat,e.duration,Math.round(e.duration/60)]);
+  });
+  const csv='\uFEFF'+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(';')).join('\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.download='temps_keyence_'+todayStr()+'.csv';
+  a.click();
+}
+
+function clearAll() {
+  if(!confirm('Effacer toutes les données ?')) return;
+  state.log=[]; save(); renderLog();
+}
+
+function initTileDurs() {
+  ['pct','applis','contacts','test','rapport','spr','emails','reunion','rdv','crm','trajet'].forEach(id=>refreshTileDur(id));
+}
+
+if('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js');
+}
+
+load();
+initTileDurs();
+</script>
+</body>
+</html>
